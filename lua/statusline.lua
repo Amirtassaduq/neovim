@@ -2,80 +2,134 @@
 local project = require("project")
 local M = {}
 
--- Number of changed files in the current git repository (staged, unstaged,
--- untracked). Updated asynchronously so it never blocks the statusline.
-local git_count = {
+-- Number of changed files in the current project directory.
+-- Git repositories use git status (staged, unstaged, untracked).
+-- Non-git directories compare against a snapshot taken when the project was
+-- first seen, counting files added, modified, or deleted during the session.
+-- Updated asynchronously so it never blocks the statusline.
+local changed_files = {
   current = nil,
   counts = {},
+  baseline = {},
   pending = {},
 }
 
-local function git_root()
+local find_prune = {
+  "(", "-name", ".git", "-o", "-name", "node_modules", "-o", "-name", "__pycache__",
+  "-o", "-name", ".venv", "-o", "-name", "venv", "-o", "-name", "target",
+  "-o", "-name", "dist", "-o", "-name", "build", "-o", "-name", ".cache", ")",
+  "-prune", "-o", "-type", "f", "-printf", "%T@\\t%s\\t%p\\n",
+}
+
+local function project_root()
   local ok, dir = pcall(project.dir)
   if not ok or type(dir) ~= "string" or dir == "" then
-    return nil
+    return nil, false
   end
-  return vim.fs.root(dir, ".git")
+  local root = vim.fs.root(dir, ".git")
+  if root then
+    return root, true
+  end
+  return dir, false
 end
 
-local function refresh_git_count()
-  if vim.fn.executable("git") == 0 then
-    git_count.current = nil
+local function set_count(root, count)
+  if changed_files.counts[root] ~= count then
+    changed_files.counts[root] = count
+    pcall(vim.cmd, "redrawstatus")
+  end
+end
+
+local function scan_tree(root)
+  local cmd = { "find", root }
+  vim.list_extend(cmd, find_prune)
+  vim.system(cmd, { text = true }, function(res)
+    vim.schedule(function()
+      changed_files.pending[root] = nil
+      if res.code ~= 0 then
+        set_count(root, nil)
+        return
+      end
+      local map = {}
+      for line in (res.stdout or ""):gmatch("[^\r\n]+") do
+        local mtime, size, path = line:match("^(%S+)\t(%S+)\t(.+)$")
+        if path then
+          map[path] = mtime .. ":" .. size
+        end
+      end
+      local base = changed_files.baseline[root]
+      if not base then
+        changed_files.baseline[root] = map
+        set_count(root, 0)
+        return
+      end
+      local count = 0
+      for path, sig in pairs(map) do
+        if base[path] ~= sig then
+          count = count + 1
+        end
+      end
+      for path in pairs(base) do
+        if map[path] == nil then
+          count = count + 1
+        end
+      end
+      set_count(root, count)
+    end)
+  end)
+end
+
+local function refresh_changed()
+  local root, is_git = project_root()
+  changed_files.current = root
+  if not root or changed_files.pending[root] then
     return
   end
-
-  local root = git_root()
-  if not root then
-    git_count.current = nil
-    git_count.counts = {}
-    return
-  end
-
-  git_count.current = root
-  if git_count.pending[root] then
-    return
-  end
-
-  git_count.pending[root] = true
-  vim.system(
-    { "git", "-C", root, "status", "--porcelain=v1", "--untracked-files=all" },
-    { text = true },
-    function(res)
-      vim.schedule(function()
-        git_count.pending[root] = nil
-        if res.code == 0 then
+  if is_git then
+    if vim.fn.executable("git") == 0 then
+      set_count(root, nil)
+      return
+    end
+    changed_files.pending[root] = true
+    vim.system(
+      { "git", "-C", root, "status", "--porcelain=v1", "--untracked-files=all" },
+      { text = true },
+      function(res)
+        vim.schedule(function()
+          changed_files.pending[root] = nil
+          if res.code ~= 0 then
+            set_count(root, nil)
+            return
+          end
           local count = 0
           for _, line in ipairs(vim.split(res.stdout or "", "\n", { plain = true })) do
             if line ~= "" then
               count = count + 1
             end
           end
-          if git_count.counts[root] ~= count then
-            git_count.counts[root] = count
-            pcall(vim.cmd, "redrawstatus")
-          end
-        else
-          git_count.counts[root] = nil
-          pcall(vim.cmd, "redrawstatus")
-        end
-      end)
-    end
-  )
+          set_count(root, count)
+        end)
+      end
+    )
+  else
+    changed_files.pending[root] = true
+    scan_tree(root)
+  end
 end
 
 vim.api.nvim_create_autocmd(
   { "BufEnter", "BufWritePost", "FocusGained", "FileChangedShellPost", "DirChanged", "TermLeave", "VimResume" },
   {
-    group = vim.api.nvim_create_augroup("UserGitCount", { clear = true }),
+    group = vim.api.nvim_create_augroup("UserChangedCount", { clear = true }),
     callback = function()
-      vim.schedule(refresh_git_count)
+      vim.schedule(refresh_changed)
     end,
   }
 )
 
-local git_timer = assert(vim.uv.new_timer())
-git_timer:start(2000, 2000, vim.schedule_wrap(refresh_git_count))
-vim.schedule(refresh_git_count)
+local changed_timer = assert(vim.uv.new_timer())
+changed_timer:start(2000, 2000, vim.schedule_wrap(refresh_changed))
+vim.schedule(refresh_changed)
 
 local function esc(s)
   return (tostring(s):gsub("%%", "%%%%"))
@@ -180,9 +234,10 @@ function M.render()
     right_parts[#right_parts + 1] = string.format("%%#IdeaStatusBranch#  %s ", esc(branch))
   end
 
-  local changed = git_count.current and git_count.counts[git_count.current] or 0
-  if changed > 0 then
-    right_parts[#right_parts + 1] = string.format("%%#IdeaStatusWarn#  %d changed ", changed)
+  local changed = changed_files.current and changed_files.counts[changed_files.current]
+  if changed ~= nil then
+    local changed_hl = changed > 0 and "IdeaStatusWarn" or "IdeaStatusInfo"
+    right_parts[#right_parts + 1] = string.format("%%#%s#  %d changed ", changed_hl, changed)
   end
 
   local lsp_names = {}

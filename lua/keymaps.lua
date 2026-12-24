@@ -8,6 +8,7 @@ map("n", "<esc>", "<cmd>nohlsearch<cr>", { desc = "Clear search highlight" })
 -- VSCode-like save/quit shortcuts (insert <C-s> is native signature help)
 map({ "n", "v" }, "<C-s>", "<cmd>write<cr>", { desc = "Save file" })
 map("n", "<leader>Q", "<cmd>qa<cr>", { desc = "Quit Neovim" })
+map("n", "<leader>R", "<cmd>restart!<cr>", { desc = "Restart Neovim (fresh process)" })
 
 -- Diagnostics
 map("n", "<leader>cd", function()
