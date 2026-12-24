@@ -173,8 +173,9 @@ STATUSLINE / TABLINE (lua/statusline.lua)
 -----------------------------------------
 Right side shows:
   - Git branch (from gitsigns) when available
-  - "N changed" file counter, always visible:
-      * Git repository: count from `git status` (staged, unstaged, untracked)
+  - "N changed" file counter, always visible (VS Code Source Control style):
+      * Git repository: count from `git status` -- modified tracked files,
+        staged changes, untracked files. Resets to 0 when you commit.
       * Non-git project dir: files added/modified/deleted since nvim started
         (compared with snapshot taken on first visit; skips .git, node_modules,
         __pycache__, .venv, venv, target, dist, build, .cache)

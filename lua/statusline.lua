@@ -2,8 +2,11 @@
 local project = require("project")
 local M = {}
 
--- Number of changed files in the current project directory.
--- Git repositories use git status (staged, unstaged, untracked).
+-- Number of changed files in the current project directory (VS Code Source
+-- Control badge behavior).
+-- Git repositories count working-tree changes from `git status`: modified
+-- tracked files, staged changes, and untracked files. Committing clears the
+-- count (pushing is not required).
 -- Non-git directories compare against a snapshot taken when the project was
 -- first seen, counting files added, modified, or deleted during the session.
 -- Updated asynchronously so it never blocks the statusline.
@@ -79,6 +82,37 @@ local function scan_tree(root)
   end)
 end
 
+local function finish(root, count)
+  changed_files.pending[root] = nil
+  set_count(root, count)
+end
+
+local function run_git(root, args, cb)
+  local cmd = { "git", "-C", root }
+  vim.list_extend(cmd, args)
+  vim.system(cmd, { text = true }, function(res)
+    vim.schedule(function()
+      cb(res)
+    end)
+  end)
+end
+
+local function count_porcelain(root, cb)
+  run_git(root, { "status", "--porcelain=v1", "--untracked-files=all" }, function(res)
+    if res.code ~= 0 then
+      cb(nil)
+      return
+    end
+    local count = 0
+    for _, line in ipairs(vim.split(res.stdout or "", "\n", { plain = true })) do
+      if line ~= "" then
+        count = count + 1
+      end
+    end
+    cb(count)
+  end)
+end
+
 local function refresh_changed()
   local root, is_git = project_root()
   changed_files.current = root
@@ -91,26 +125,9 @@ local function refresh_changed()
       return
     end
     changed_files.pending[root] = true
-    vim.system(
-      { "git", "-C", root, "status", "--porcelain=v1", "--untracked-files=all" },
-      { text = true },
-      function(res)
-        vim.schedule(function()
-          changed_files.pending[root] = nil
-          if res.code ~= 0 then
-            set_count(root, nil)
-            return
-          end
-          local count = 0
-          for _, line in ipairs(vim.split(res.stdout or "", "\n", { plain = true })) do
-            if line ~= "" then
-              count = count + 1
-            end
-          end
-          set_count(root, count)
-        end)
-      end
-    )
+    count_porcelain(root, function(n)
+      finish(root, n)
+    end)
   else
     changed_files.pending[root] = true
     scan_tree(root)
