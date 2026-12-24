@@ -1,0 +1,12 @@
+- :e file open a file
+- :Ex browse the current folder
+- :ls list open buffers
+- :b name switch buffer
+- :sp / :vsp split
+- :terminal open a shell inside nvim
+- :grep word search the project
+- :copen open the results list
+- u / Ctrl+r undo / redo
+- gg / G top / bottom
+- % jump to matching bracket
+- ciw, diw, yiw change/delete/yank a word

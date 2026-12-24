@@ -1,0 +1,140 @@
+-- Per-directory workspace sessions (VSCode-style).
+-- Launching Neovim in a directory (`nvim`, `nvim .`, `nvim <dir>`) restores
+-- the last layout/buffers for that directory, or opens a blank buffer the
+-- first time. No automatic netrw/full-tab directory listing on startup.
+local M = {}
+
+local state = {
+  workspace = false,
+  dir = nil,
+}
+
+local function normalize_dir(path)
+  local dir = vim.fn.fnamemodify(path, ":p"):gsub("/+$", "")
+  return dir == "" and "/" or dir
+end
+
+local function sessions_dir()
+  local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "sessions")
+  vim.fn.mkdir(dir, "p")
+  return dir
+end
+
+local function session_file(dir)
+  local hash = vim.fn.sha256(dir):sub(1, 24)
+  return vim.fs.joinpath(sessions_dir(), hash .. ".vim")
+end
+
+local function parse_args()
+  local files, dirs = {}, {}
+  for i = 0, vim.fn.argc() - 1 do
+    local arg = vim.fn.argv(i)
+    local path = vim.fn.fnamemodify(arg, ":p")
+    if vim.fn.isdirectory(path) == 1 then
+      table.insert(dirs, normalize_dir(path))
+    else
+      table.insert(files, arg)
+    end
+  end
+  return files, dirs
+end
+
+local function is_dir_buffer(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  return vim.fn.isdirectory(name) == 1
+    or vim.bo[buf].filetype == "directory"
+    or vim.bo[buf].filetype == "netrw"
+    or vim.b[buf].nvim_dir ~= nil
+end
+
+local function blank_out()
+  vim.cmd("silent! argdelete *")
+  local old = vim.api.nvim_get_current_buf()
+  if not is_dir_buffer(old) then
+    local lines = vim.api.nvim_buf_get_lines(old, 0, 1, false)
+    if vim.api.nvim_buf_get_name(old) ~= "" or vim.bo[old].buftype ~= ""
+      or vim.api.nvim_buf_line_count(old) > 1 or lines[1] ~= "" then
+      return
+    end
+  end
+  vim.cmd("enew")
+  local cur = vim.api.nvim_get_current_buf()
+  if old ~= cur and vim.api.nvim_buf_is_valid(old) then
+    pcall(vim.api.nvim_buf_delete, old, { force = true })
+  end
+end
+
+local function close_netrw_windows()
+  local wins = {}
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    local tab_wins = vim.api.nvim_tabpage_list_wins(tab)
+    for _, win in ipairs(tab_wins) do
+      local buf = vim.api.nvim_win_get_buf(win)
+      local name = vim.api.nvim_buf_get_name(buf)
+      if vim.bo[buf].filetype == "netrw" or name:match("NetrwTreeListing$") then
+        table.insert(wins, { win = win, tab = tab, count = #tab_wins })
+      end
+    end
+  end
+  for _, item in ipairs(wins) do
+    if vim.api.nvim_win_is_valid(item.win) then
+      if item.count > 1 then
+        pcall(vim.api.nvim_win_close, item.win, true)
+      else
+        vim.api.nvim_win_call(item.win, function()
+          vim.cmd("enew")
+        end)
+      end
+    end
+  end
+end
+
+vim.o.sessionoptions = "blank,buffers,curdir,folds,help,localoptions,tabpages,winsize,slash"
+
+vim.api.nvim_create_autocmd("VimEnter", {
+  group = vim.api.nvim_create_augroup("UserSession", { clear = true }),
+  desc = "Restore workspace session or start with a blank buffer",
+  callback = function()
+    local files, dirs = parse_args()
+    if #files > 0 then
+      -- Explicit file arguments: normal Neovim file opening, no session restore.
+      return
+    end
+
+    if #dirs > 0 then
+      pcall(vim.fn.chdir, dirs[1])
+    end
+
+    state.workspace = true
+    state.dir = normalize_dir(vim.fn.getcwd())
+
+    blank_out()
+
+    local sfile = session_file(state.dir)
+    if vim.fn.filereadable(sfile) == 1 then
+      local ok, err = pcall(vim.cmd, "silent! source " .. vim.fn.fnameescape(sfile))
+      if not ok then
+        vim.notify("Failed to restore session: " .. tostring(err), vim.log.levels.WARN)
+      end
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  group = vim.api.nvim_create_augroup("UserSession", { clear = false }),
+  desc = "Save workspace session",
+  callback = function()
+    if not state.workspace or not state.dir or vim.v.vim_did_enter == 0 then
+      return
+    end
+    close_netrw_windows()
+    local sfile = session_file(state.dir)
+    vim.fn.mkdir(vim.fn.fnamemodify(sfile, ":h"), "p")
+    local ok, err = pcall(vim.cmd, "mksession! " .. vim.fn.fnameescape(sfile))
+    if not ok then
+      vim.notify("Failed to save session: " .. tostring(err), vim.log.levels.WARN)
+    end
+  end,
+})
+
+return M
