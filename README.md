@@ -53,7 +53,7 @@ Leader is `Space`.
 | `<leader>bn` / `<leader>bp` / `<leader>bd` | Next / previous / delete buffer |
 | `]b` / `[b` | Native next / previous buffer |
 | `<leader>tt` | Toggle terminal (native `:terminal`) |
-| `<Esc>` in terminal | Leave terminal mode |
+| `<Esc>` or `<C-o>` in terminal | Leave terminal mode |
 
 ### Agent (opencode)
 
@@ -72,7 +72,7 @@ directory (git root / current file directory / cwd) instead of an unrelated cwd.
 | `<leader>yr` | Copy `path:line` reference (Visual: `path:start-end`) |
 | `<leader>yf` | Copy current file path |
 
-`<Esc>` goes to opencode, `<C-\><C-n>` leaves Terminal mode. The `:Opencode`
+`<Esc>` goes to opencode, `<C-o>` leaves Terminal mode. The `:Opencode`
 command accepts `tab`, `split`, `bottom`, or `float` (no argument toggles the
 last view).
 

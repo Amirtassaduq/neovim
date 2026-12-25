@@ -47,6 +47,99 @@ local function is_dir_buffer(buf)
     or vim.b[buf].nvim_dir ~= nil
 end
 
+local function is_blank_buffer(buf)
+  return vim.api.nvim_buf_is_valid(buf)
+    and vim.bo[buf].buflisted
+    and vim.bo[buf].buftype == ""
+    and vim.api.nvim_buf_get_name(buf) == ""
+    and not vim.bo[buf].modified
+    and vim.api.nvim_buf_line_count(buf) == 1
+    and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == ""
+end
+
+-- mksession writes `enew` for every window showing an unnamed empty buffer.
+-- On restore, each `enew` creates a separate empty buffer, so splitting an
+-- empty buffer (or restoring/quit cycling) multiplies [No Name] buffers.
+-- Keep a single shared blank buffer and point all windows that showed another
+-- blank buffer at it.
+local function dedupe_blank_buffers()
+  local blanks = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if is_blank_buffer(buf) then
+      table.insert(blanks, buf)
+    end
+  end
+  if #blanks < 2 then
+    return
+  end
+
+  local keep = nil
+  local current = vim.api.nvim_get_current_buf()
+  if is_blank_buffer(current) then
+    keep = current
+  end
+  if not keep then
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local buf = vim.api.nvim_win_get_buf(win)
+      if is_blank_buffer(buf) then
+        keep = buf
+        break
+      end
+    end
+  end
+  keep = keep or blanks[1]
+
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+      local buf = vim.api.nvim_win_get_buf(win)
+      if buf ~= keep and is_blank_buffer(buf) then
+        pcall(vim.api.nvim_win_set_buf, win, keep)
+      end
+    end
+  end
+
+  for _, buf in ipairs(blanks) do
+    if buf ~= keep and vim.api.nvim_buf_is_valid(buf) then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+  end
+end
+
+-- Extra blank-only tabs are artifacts of restoring a session that saved the
+-- opencode tab (whose scratch terminal buffer is not restored). Collapse them
+-- to a single blank tab, preferring the current tab.
+local function collapse_blank_tabs()
+  local blank_tabs = {}
+  local current_tab = vim.api.nvim_get_current_tabpage()
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    local wins = vim.api.nvim_tabpage_list_wins(tab)
+    if #wins == 1 and vim.api.nvim_win_get_config(wins[1]).relative == "" then
+      local buf = vim.api.nvim_win_get_buf(wins[1])
+      if is_blank_buffer(buf) then
+        table.insert(blank_tabs, tab)
+      end
+    end
+  end
+  if #blank_tabs <= 1 then
+    return
+  end
+
+  local keep = nil
+  for _, tab in ipairs(blank_tabs) do
+    if tab == current_tab then
+      keep = tab
+      break
+    end
+  end
+  keep = keep or blank_tabs[1]
+
+  for _, tab in ipairs(blank_tabs) do
+    if tab ~= keep and vim.api.nvim_tabpage_is_valid(tab) and #vim.api.nvim_list_tabpages() > 1 then
+      pcall(vim.cmd.tabclose, vim.api.nvim_tabpage_get_number(tab))
+    end
+  end
+end
+
 local function blank_out()
   vim.cmd("silent! argdelete *")
   local old = vim.api.nvim_get_current_buf()
@@ -117,6 +210,8 @@ vim.api.nvim_create_autocmd("VimEnter", {
         vim.notify("Failed to restore session: " .. tostring(err), vim.log.levels.WARN)
       end
     end
+    dedupe_blank_buffers()
+    collapse_blank_tabs()
   end,
 })
 
@@ -127,7 +222,13 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
     if not state.workspace or not state.dir or vim.v.vim_did_enter == 0 then
       return
     end
+    -- Do not save opencode's transient tab/split as a blank code tab.
+    pcall(function()
+      require("opencode").detach()
+    end)
     close_netrw_windows()
+    dedupe_blank_buffers()
+    collapse_blank_tabs()
     local sfile = session_file(state.dir)
     vim.fn.mkdir(vim.fn.fnamemodify(sfile, ":h"), "p")
     local ok, err = pcall(vim.cmd, "mksession! " .. vim.fn.fnameescape(sfile))

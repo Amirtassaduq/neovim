@@ -29,6 +29,23 @@ local function find_explorer_win()
   end
 end
 
+local function find_blank_buf(exclude)
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if b ~= exclude
+      and vim.api.nvim_buf_is_valid(b)
+      and vim.bo[b].buflisted
+      and vim.bo[b].buftype == ""
+      and vim.api.nvim_buf_get_name(b) == ""
+      and not vim.bo[b].modified
+    then
+      local lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
+      if #lines == 1 and lines[1] == "" then
+        return b
+      end
+    end
+  end
+end
+
 local function close_explorer(win)
   if #vim.api.nvim_tabpage_list_wins(0) > 1 then
     vim.api.nvim_win_close(win, true)
@@ -37,7 +54,12 @@ local function close_explorer(win)
 
   -- Do not quit Neovim when the explorer is the only window.
   local buf = vim.api.nvim_win_get_buf(win)
-  vim.cmd("enew")
+  local blank = find_blank_buf(buf)
+  if blank then
+    vim.api.nvim_win_set_buf(win, blank)
+  else
+    vim.cmd("enew")
+  end
   if vim.api.nvim_buf_is_valid(buf) then
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
   end

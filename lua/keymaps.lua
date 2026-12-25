@@ -104,11 +104,13 @@ end
 
 map("n", "<leader>tt", toggle_terminal, { desc = "Toggle terminal" })
 map("t", "<Esc>", "<C-\\><C-n>", { desc = "Leave terminal mode" })
+map("t", "<C-o>", "<C-\\><C-n>", { desc = "Leave terminal mode" })
 
 vim.api.nvim_create_autocmd("TermOpen", {
   desc = "Configure terminal buffers",
   callback = function(ev)
     vim.bo[ev.buf].buflisted = false
     vim.keymap.set("t", "<Esc>", "<C-\\><C-n>", { buffer = ev.buf, desc = "Leave terminal mode" })
+    vim.keymap.set("t", "<C-o>", "<C-\\><C-n>", { buffer = ev.buf, desc = "Leave terminal mode" })
   end,
 })

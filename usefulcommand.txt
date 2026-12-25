@@ -60,8 +60,8 @@ TERMINAL (lua/keymaps.lua)
 --------------------------
 <leader>tt       Toggle bottom terminal (native :terminal, height remembered)
 q                (in terminal buffer, normal mode) Hide terminal
-<Esc>            (terminal mode, non-opencode) Leave terminal mode -> <C-\><C-n>
-<C-\><C-n>       Native: leave Terminal mode (opencode leaves Esc to opencode)
+<Esc>            (terminal mode, non-opencode) Leave terminal mode
+<C-o>            (terminal mode) Leave terminal mode (also works in opencode)
 
 
 OPENCODE WORKSPACE (lua/opencode.lua)
@@ -73,7 +73,7 @@ Alt+o            Toggle opencode from normal OR terminal mode
 <leader>ab       opencode in the bottom panel
 <leader>af       opencode in a centered floating window
 <Esc>            (terminal mode, in opencode buffer) Sent straight to opencode
-                 (interrupt/cancel). Use <C-\><C-n> to leave Terminal mode.
+                 (interrupt/cancel). Use <C-o> to leave Terminal mode.
 <A-o>            Toggle opencode view (same as Alt+o) from terminal mode
 
 :Opencode              Toggle opencode (last view)

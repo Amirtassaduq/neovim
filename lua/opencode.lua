@@ -258,7 +258,7 @@ local function ensure_job()
   st.job = job
   vim.b[st.buf].opencode_root = dir
   -- Esc goes straight to opencode (interrupt generation) instead of leaving
-  -- Terminal mode; use <C-\><C-n> to leave Terminal mode here.
+  -- Terminal mode; use <C-o> to leave Terminal mode here.
   vim.keymap.set("t", "<Esc>", "<Esc>", { buffer = st.buf, nowait = true, desc = "Send Esc to opencode" })
   return true
 end
@@ -543,6 +543,7 @@ M.close = function()
     cleanup_views_and_buffer()
   end
 end
+M.detach = detach_all_views
 
 vim.api.nvim_create_user_command("Opencode", function(opts)
   local arg = opts.args ~= "" and opts.args or nil

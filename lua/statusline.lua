@@ -254,7 +254,16 @@ function M.render()
   local changed = changed_files.current and changed_files.counts[changed_files.current]
   if changed ~= nil then
     local changed_hl = changed > 0 and "IdeaStatusWarn" or "IdeaStatusInfo"
-    right_parts[#right_parts + 1] = string.format("%%#%s#  %d changed ", changed_hl, changed)
+    local icon = ""
+    local have_icons = vim.g.have_nerd_font
+    if have_icons == nil then
+      local enc = (vim.o.encoding or ""):lower()
+      have_icons = (enc == "utf-8" or enc == "utf8") and vim.env.TERM ~= "linux"
+    end
+    if have_icons then
+      icon = "  "
+    end
+    right_parts[#right_parts + 1] = string.format("%%#%s#  %d%s ", changed_hl, changed, icon)
   end
 
   local lsp_names = {}
@@ -302,9 +311,18 @@ function M.tabline()
   end
 
   local current = vim.api.nvim_get_current_buf()
+  local multi_tab = #tabpages > 1
 
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buflisted and vim.bo[buf].buftype == "" then
+    local is_blank = vim.api.nvim_buf_is_valid(buf)
+      and vim.bo[buf].buflisted
+      and vim.bo[buf].buftype == ""
+      and vim.api.nvim_buf_get_name(buf) == ""
+      and not vim.bo[buf].modified
+      and vim.api.nvim_buf_line_count(buf) == 1
+      and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == ""
+    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buflisted and vim.bo[buf].buftype == ""
+      and not (multi_tab and is_blank) then
       local active = buf == current
       local hl = active and "IdeaTabActive" or "IdeaTabInactive"
       local name = vim.api.nvim_buf_get_name(buf)
