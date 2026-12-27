@@ -181,6 +181,7 @@ local function transcribe(rec, rec_err)
     return
   end
 
+  local job
   local function finish(obj)
     st.busy = false
     pcall(os.remove, rec.pcm)
@@ -223,7 +224,7 @@ local function transcribe(rec, rec_err)
     end
   end
 
-  local job = { pcm = rec.pcm, cancelled = false, done = false, exited = false }
+  job = { pcm = rec.pcm, cancelled = false, done = false, exited = false }
   st.job = job
   local ok_spawn, proc = pcall(vim.system, {
     cfg.whisper,

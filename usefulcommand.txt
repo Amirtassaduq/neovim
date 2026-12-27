@@ -192,7 +192,7 @@ Right side shows:
         (compared with snapshot taken on first visit; skips .git, node_modules,
         __pycache__, .venv, venv, target, dist, build, .cache)
   - LSP client names
-  - Filetype, encoding, fileformat, line:column, percent, current time (HH:MM)
+  - Filetype, encoding, fileformat, line:column, percent, current time (12-hour, hh:mm AM/PM)
 Left side shows mode, filename, modified marker, diagnostics counts E/W/I/H.
 Tabline shows tab pages (opencode tab labelled "opencode") and listed buffers.
 Which-key (Space) shows groups:

@@ -149,10 +149,10 @@ changed_timer:start(2000, 2000, vim.schedule_wrap(refresh_changed))
 vim.schedule(refresh_changed)
 
 -- Refresh the statusline once a minute so the clock stays current.
-local last_clock = os.date("%H:%M")
+local last_clock = os.date("%I:%M %p")
 local clock_timer = assert(vim.uv.new_timer())
 clock_timer:start(1000, 1000, vim.schedule_wrap(function()
-  local now = os.date("%H:%M")
+  local now = os.date("%I:%M %p")
   if now ~= last_clock then
     last_clock = now
     pcall(vim.cmd, "redrawstatus")
@@ -299,7 +299,7 @@ function M.render()
     esc(ft),
     esc(enc),
     esc(fmt),
-    esc(os.date("%H:%M"))
+    esc(os.date("%I:%M %p"))
   )
 
   return left .. "%=" .. table.concat(right_parts)
