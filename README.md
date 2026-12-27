@@ -32,26 +32,35 @@ native features wherever possible.
 
 ## System integration (kitty + desktop launcher)
 
-External desktop setup lives in `scripts/` and can be re-applied after a fresh
-install:
+External terminal/desktop setup lives in this repo and can be re-applied after
+a fresh install (or just click/run the executable scripts from a file manager):
 
-- `scripts/kitty.conf` — kitty terminal preferences
-- `scripts/setup-system-integration.sh` — creates/updates:
+- `kitty/kitty.conf` — kitty terminal preferences (`Fira Code` 11pt, no
+  ligatures, hidden window decorations; install the Fira Code font if needed)
+- `kitty/setup-kitty.sh` — creates/updates:
   - `~/.config/kitty/kitty.conf`
+  - `~/.local/share/applications/kitty.desktop` (kitty launcher in the dash)
+- `scripts/setup-system-integration.sh` — runs the kitty setup, then creates:
   - `~/.local/share/applications/nvim_nvim.desktop`, which makes the Neovim
     dash/application icon launch inside kitty (`Terminal=false`,
     `Exec=<kitty> <nvim> %F`)
 
-Run it directly (also executable so it can be clicked/run from a file manager):
+Run kitty-only setup:
+
+```sh
+./kitty/setup-kitty.sh
+```
+
+Or set up kitty + the Neovim dash launcher in one go:
 
 ```sh
 ./scripts/setup-system-integration.sh
 ```
 
-It auto-detects `kitty` and `nvim` (including `/snap/bin/nvim`), respects
-`XDG_CONFIG_HOME` / `XDG_DATA_HOME`, refreshes the desktop database, and is
-idempotent: unchanged files stay untouched, differing files are backed up as
-`*.bak.YYYYMMDD-HHMMSS` before being replaced.
+The scripts auto-detect `kitty` and `nvim` (including `/snap/bin/nvim`),
+respect `XDG_CONFIG_HOME` / `XDG_DATA_HOME`, refresh the desktop database,
+and are idempotent: unchanged files stay untouched, differing files are backed
+up as `*.bak.YYYYMMDD-HHMMSS` before being replaced.
 
 ## Keymaps
 

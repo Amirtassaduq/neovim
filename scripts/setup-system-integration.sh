@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install Neovim's external desktop integration:
-#   1. ~/.config/kitty/kitty.conf (from scripts/kitty.conf in this repo)
+#   1. Runs ../kitty/setup-kitty.sh for kitty config and launcher
 #   2. ~/.local/share/applications/nvim_nvim.desktop so the dash/application
 #      launcher opens Neovim inside kitty instead of gnome-terminal.
 #
@@ -10,11 +10,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-KITTY_CONF_SRC="$SCRIPT_DIR/kitty.conf"
+KITTY_SETUP="$SCRIPT_DIR/../kitty/setup-kitty.sh"
 
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-KITTY_CONF_DST="$CONFIG_HOME/kitty/kitty.conf"
 APPS_DIR="$DATA_HOME/applications"
 NVIM_DESKTOP="$APPS_DIR/nvim_nvim.desktop"
 
@@ -72,8 +70,8 @@ install_if_changed() {
   printf 'Installed: %s\n' "$dst"
 }
 
-if [[ ! -f "$KITTY_CONF_SRC" ]]; then
-  printf 'Error: kitty config template missing: %s\n' "$KITTY_CONF_SRC" >&2
+if [[ ! -x "$KITTY_SETUP" ]]; then
+  printf 'Error: kitty setup script missing or not executable: %s\n' "$KITTY_SETUP" >&2
   exit 1
 fi
 
@@ -101,8 +99,8 @@ for candidate in \
   fi
 done
 
-# 1. Kitty configuration
-install_if_changed "$KITTY_CONF_SRC" "$KITTY_CONF_DST"
+# 1. Kitty configuration + kitty desktop launcher
+"$KITTY_SETUP"
 
 # 2. Dash / application launcher for Neovim inside kitty
 TMP_DESKTOP="$(mktemp)"
@@ -133,7 +131,6 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 printf '\nDone.\n'
-printf '  kitty:  %s\n' "$KITTY_BIN"
-printf '  nvim:   %s\n' "$NVIM_BIN"
-printf '  config: %s\n' "$KITTY_CONF_DST"
+printf '  kitty:   %s\n' "$KITTY_BIN"
+printf '  nvim:    %s\n' "$NVIM_BIN"
 printf '  launcher: %s\n' "$NVIM_DESKTOP"
