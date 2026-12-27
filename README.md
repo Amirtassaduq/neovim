@@ -30,6 +30,29 @@ native features wherever possible.
   - `nvim-treesitter` main branch (parser/query installation; highlighting and
     folding use native `vim.treesitter`)
 
+## System integration (kitty + desktop launcher)
+
+External desktop setup lives in `scripts/` and can be re-applied after a fresh
+install:
+
+- `scripts/kitty.conf` — kitty terminal preferences
+- `scripts/setup-system-integration.sh` — creates/updates:
+  - `~/.config/kitty/kitty.conf`
+  - `~/.local/share/applications/nvim_nvim.desktop`, which makes the Neovim
+    dash/application icon launch inside kitty (`Terminal=false`,
+    `Exec=<kitty> <nvim> %F`)
+
+Run it directly (also executable so it can be clicked/run from a file manager):
+
+```sh
+./scripts/setup-system-integration.sh
+```
+
+It auto-detects `kitty` and `nvim` (including `/snap/bin/nvim`), respects
+`XDG_CONFIG_HOME` / `XDG_DATA_HOME`, refreshes the desktop database, and is
+idempotent: unchanged files stay untouched, differing files are backed up as
+`*.bak.YYYYMMDD-HHMMSS` before being replaced.
+
 ## Keymaps
 
 Leader is `Space`.
