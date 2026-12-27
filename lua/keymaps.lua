@@ -102,15 +102,23 @@ local function toggle_terminal()
   vim.cmd("startinsert")
 end
 
+local function leave_terminal()
+  local ok, voice = pcall(require, "voice")
+  if ok and voice.cancel and voice.cancel() then
+    return
+  end
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "n", false)
+end
+
 map("n", "<leader>tt", toggle_terminal, { desc = "Toggle terminal" })
-map("t", "<Esc>", "<C-\\><C-n>", { desc = "Leave terminal mode" })
+map("t", "<Esc>", leave_terminal, { desc = "Leave terminal mode" })
 map("t", "<C-o>", "<C-\\><C-n>", { desc = "Leave terminal mode" })
 
 vim.api.nvim_create_autocmd("TermOpen", {
   desc = "Configure terminal buffers",
   callback = function(ev)
     vim.bo[ev.buf].buflisted = false
-    vim.keymap.set("t", "<Esc>", "<C-\\><C-n>", { buffer = ev.buf, desc = "Leave terminal mode" })
+    vim.keymap.set("t", "<Esc>", leave_terminal, { buffer = ev.buf, desc = "Leave terminal mode" })
     vim.keymap.set("t", "<C-o>", "<C-\\><C-n>", { buffer = ev.buf, desc = "Leave terminal mode" })
   end,
 })

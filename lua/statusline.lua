@@ -148,6 +148,17 @@ local changed_timer = assert(vim.uv.new_timer())
 changed_timer:start(2000, 2000, vim.schedule_wrap(refresh_changed))
 vim.schedule(refresh_changed)
 
+-- Refresh the statusline once a minute so the clock stays current.
+local last_clock = os.date("%H:%M")
+local clock_timer = assert(vim.uv.new_timer())
+clock_timer:start(1000, 1000, vim.schedule_wrap(function()
+  local now = os.date("%H:%M")
+  if now ~= last_clock then
+    last_clock = now
+    pcall(vim.cmd, "redrawstatus")
+  end
+end))
+
 local function esc(s)
   return (tostring(s):gsub("%%", "%%%%"))
 end
@@ -284,10 +295,11 @@ function M.render()
   end
   local fmt = vim.bo[buf].fileformat
   right_parts[#right_parts + 1] = string.format(
-    "%%#IdeaStatusInfo#  %s  %s  %s  %%l:%%c  %%p%%%% ",
+    "%%#IdeaStatusInfo#  %s  %s  %s  %%l:%%c  %%p%%%%  %s ",
     esc(ft),
     esc(enc),
-    esc(fmt)
+    esc(fmt),
+    esc(os.date("%H:%M"))
   )
 
   return left .. "%=" .. table.concat(right_parts)

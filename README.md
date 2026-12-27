@@ -9,7 +9,9 @@ native features wherever possible.
   Catppuccin colorscheme, yank highlight, cursor restore, resize autocommands)
 - **Sessions:** `lua/session.lua` (per-directory workspace restore on startup;
   first launch shows a blank buffer instead of netrw, later launches restore
-  last open buffers/layout)
+  last open buffers/layout; launching with no arguments from `~` or `/` shows a
+  recent-projects picker built from saved sessions; `Esc` closes the picker
+  and leaves a blank buffer)
 - **Keymaps:** `lua/keymaps.lua` (global IDE keymaps, smart Tab/Enter completion,
   native terminal toggle)
 - **Agent:** `lua/agent.lua` + `lua/opencode.lua` (auto-reload of files

@@ -258,8 +258,15 @@ local function ensure_job()
   st.job = job
   vim.b[st.buf].opencode_root = dir
   -- Esc goes straight to opencode (interrupt generation) instead of leaving
-  -- Terminal mode; use <C-o> to leave Terminal mode here.
-  vim.keymap.set("t", "<Esc>", "<Esc>", { buffer = st.buf, nowait = true, desc = "Send Esc to opencode" })
+  -- Terminal mode; use <C-o> to leave Terminal mode here. When voice is
+  -- recording/transcribing, Esc cancels voice instead.
+  vim.keymap.set("t", "<Esc>", function()
+    local ok, voice = pcall(require, "voice")
+    if ok and voice.cancel and voice.cancel() then
+      return
+    end
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
+  end, { buffer = st.buf, nowait = true, desc = "Send Esc to opencode (cancels voice first)" })
   return true
 end
 

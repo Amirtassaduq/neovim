@@ -25,6 +25,57 @@ local function session_file(dir)
   return vim.fs.joinpath(sessions_dir(), hash .. ".vim")
 end
 
+local function session_project_dir(sfile)
+  local ok, lines = pcall(vim.fn.readfile, sfile, "", 20)
+  if not ok then
+    return nil
+  end
+  for _, line in ipairs(lines) do
+    local raw = line:match("^cd%s+(.+)$")
+    if raw then
+      local dir = normalize_dir(vim.fn.expand(raw))
+      if vim.fn.isdirectory(dir) == 1 then
+        return dir
+      end
+      return nil
+    end
+  end
+  return nil
+end
+
+local function is_excluded_project(dir)
+  local home = normalize_dir(vim.fn.expand("~"))
+  return dir == home or dir == "/" or dir == "/tmp" or vim.startswith(dir, "/tmp/")
+end
+
+--- Recent projects with saved workspace sessions, newest first.
+---@return { dir: string, sfile: string, mtime: integer }[]
+function M.recent_projects()
+  local projects, seen = {}, {}
+  local ok, files = pcall(vim.fn.globpath, sessions_dir(), "*.vim", false, true)
+  if not ok then
+    return projects
+  end
+  for _, sfile in ipairs(files) do
+    local dir = session_project_dir(sfile)
+    if dir and not seen[dir] and not is_excluded_project(dir) then
+      seen[dir] = true
+      table.insert(projects, {
+        dir = dir,
+        sfile = sfile,
+        mtime = vim.fn.getftime(sfile),
+      })
+    end
+  end
+  table.sort(projects, function(a, b)
+    if a.mtime ~= b.mtime then
+      return a.mtime > b.mtime
+    end
+    return a.dir < b.dir
+  end)
+  return projects
+end
+
 local function parse_args()
   local files, dirs = {}, {}
   for i = 0, vim.fn.argc() - 1 do
@@ -182,6 +233,65 @@ local function close_netrw_windows()
   end
 end
 
+local function restore_workspace(dir, sfile)
+  pcall(vim.fn.chdir, dir)
+  state.workspace = true
+  state.dir = dir
+
+  blank_out()
+
+  sfile = sfile or session_file(dir)
+  if vim.fn.filereadable(sfile) == 1 then
+    local ok, err = pcall(vim.cmd, "silent! source " .. vim.fn.fnameescape(sfile))
+    if not ok then
+      vim.notify("Failed to restore session: " .. tostring(err), vim.log.levels.WARN)
+    end
+  end
+  dedupe_blank_buffers()
+  collapse_blank_tabs()
+end
+
+local function pick_project()
+  local ok, fzf = pcall(require, "fzf-lua")
+  if not ok then
+    return false
+  end
+  local projects = M.recent_projects()
+  if #projects == 0 then
+    return false
+  end
+
+  local lines, by_line = {}, {}
+  for _, project in ipairs(projects) do
+    local line = string.format("%s  %s", project.dir, os.date("%Y-%m-%d %H:%M", project.mtime))
+    table.insert(lines, line)
+    by_line[line] = project
+  end
+
+  local call_ok, err = pcall(fzf.fzf_exec, lines, {
+    prompt = "Projects> ",
+    no_hide = true,
+    winopts = {
+      height = 0.5,
+      width = 0.7,
+      title = " Recent projects ",
+    },
+    actions = {
+      ["default"] = function(selected)
+        local project = selected[1] and by_line[selected[1]]
+        if project then
+          restore_workspace(project.dir, project.sfile)
+        end
+      end,
+    },
+  })
+  if not call_ok then
+    vim.notify("Project picker failed: " .. tostring(err), vim.log.levels.WARN)
+    return false
+  end
+  return true
+end
+
 vim.o.sessionoptions = "blank,buffers,curdir,folds,help,localoptions,tabpages,winsize,slash"
 
 vim.api.nvim_create_autocmd("VimEnter", {
@@ -196,22 +306,15 @@ vim.api.nvim_create_autocmd("VimEnter", {
 
     if #dirs > 0 then
       pcall(vim.fn.chdir, dirs[1])
-    end
-
-    state.workspace = true
-    state.dir = normalize_dir(vim.fn.getcwd())
-
-    blank_out()
-
-    local sfile = session_file(state.dir)
-    if vim.fn.filereadable(sfile) == 1 then
-      local ok, err = pcall(vim.cmd, "silent! source " .. vim.fn.fnameescape(sfile))
-      if not ok then
-        vim.notify("Failed to restore session: " .. tostring(err), vim.log.levels.WARN)
+    else
+      local cwd = normalize_dir(vim.fn.getcwd())
+      local home = normalize_dir(vim.fn.expand("~"))
+      if (cwd == home or cwd == "/") and pick_project() then
+        return
       end
     end
-    dedupe_blank_buffers()
-    collapse_blank_tabs()
+
+    restore_workspace(normalize_dir(vim.fn.getcwd()))
   end,
 })
 

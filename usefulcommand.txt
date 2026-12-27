@@ -9,16 +9,28 @@ VOICE PROMPTING (lua/voice.lua)
 -------------------------------
 Alt+Enter (right Alt + Enter)   Toggle voice recording ON / OFF
   - Normal, Insert, and Terminal modes.
+  - Esc: cancel an active recording or transcription and discard everything
+      captured (nothing is pasted/sent). While idle, Esc behaves normally
+      (clear search highlight in Normal mode, <C-\><C-n> in terminals).
   - Press once: starts recording.
       * Notification: "voice: recording… press Alt+Enter to stop (max 3 min)"
       * Red floating timer at bottom-right: " REC mm:ss / 03:00 " (updates 4x/sec)
   - Press again: stops recording and starts transcription automatically
       * Notification: "voice: transcribing…" -> clears command bar when done
   - Auto-stops and transcribes when 3:00 (180 s) is reached.
-  - Terminal mode (opencode prompt or any nvim terminal): transcript is sent
+  - Terminal buffer (opencode prompt or any nvim terminal): transcript is sent
     into that terminal's input channel (review it, then press Enter yourself).
+  - If the opencode session/tab changes while recording or transcribing, the
+    transcript is copied to the clipboard instead of being sent to the wrong
+    session (the notification says so).
   - Normal / Insert mode: transcript is pasted at the cursor.
-  - No speech detected / errors show a message, then clear after 3 s / 5 s.
+  - No speech detected / arecord / whisper errors show a single-line message,
+    clear automatically, and reset the busy state so the next Alt+Enter works
+    immediately without dismissing any prompt or restarting Neovim.
+  - Notifications are truncated so long/error messages never trigger the
+    "Press ENTER or type command to continue" hit-enter prompt.
+  - A stuck/failed recorder is force-stopped and still produces a transcript
+    (or a clear error) instead of leaving voice prompting locked.
   - Whisper noise annotations like [BLANK_AUDIO] or (dramatic music) are
     stripped; newlines become spaces so nothing auto-submits.
   - Backend: arecord 16 kHz mono s16le -> WAV -> whisper-cli (4 threads).
@@ -180,7 +192,7 @@ Right side shows:
         (compared with snapshot taken on first visit; skips .git, node_modules,
         __pycache__, .venv, venv, target, dist, build, .cache)
   - LSP client names
-  - Filetype, encoding, fileformat, line:column, percent
+  - Filetype, encoding, fileformat, line:column, percent, current time (HH:MM)
 Left side shows mode, filename, modified marker, diagnostics counts E/W/I/H.
 Tabline shows tab pages (opencode tab labelled "opencode") and listed buffers.
 Which-key (Space) shows groups:
